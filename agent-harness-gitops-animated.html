@@ -311,7 +311,7 @@
   const steps = [
     { name:"The form", tag:"PLATFORM ENGINEERING",
       t:"<b>The request is a form.</b> A developer gives the agent a name and says what the agent is for. Developer Hub writes two files and opens a pull request. Nobody types YAML. Nobody files a ticket." },
-    { name:"The merge", tag:"CI ENDS WITH A COMMIT",
+    { name:"The merge", tag:"ARGO CD SYNCS FROM GIT",
       t:"<b>One person approves the pull request.</b> No later step needs a person. The two files land on the main branch. OpenShift GitOps on the hub hears that the branch moved, reads file 1 and applies it. No pipeline logs in to a cluster." },
     { name:"The placement", tag:"DECLARED STATE",
       t:"<b>File 1 says where the agent goes.</b> File 1 names a placement. The placement picks every cluster that carries the label agent-sandbox=openshell. Controllers do the rest. One controller writes an Application for each cluster. Advanced Cluster Management wraps that Application in a ManifestWork." },
