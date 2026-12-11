@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>From one merge to a working agent</title>
+<meta name="description" content="How a coding agent reaches a cluster through GitOps: a form in Developer Hub, one approved pull request, a placement on the hub, a pull by the second cluster, a sandbox with one network rule, and a proof that the agent answers."/>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#0a0f1e; --bg2:#0e1730; --ink:#e8eefc; --muted:#9fb0d0; --line:#26344f;
+    --std:#cbd5e1; --blue:#60a5fa; --cyan:#22d3ee; --rose:#fb7185; --violet:#a78bfa; --gold:#fbbf24; --green:#34d399;
+  }
+  *{box-sizing:border-box}
+  button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+  html,body{margin:0;height:100%}
+  body{
+    background:radial-gradient(1400px 800px at 50% -8%, #14213f 0%, var(--bg) 60%) fixed;
+    background-color:var(--bg); color:var(--ink);
+    font:16px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Inter,Roboto,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; min-height:100%; padding:22px 16px;
+  }
+  .wrap{width:min(1400px,100%)}
+  h1{font-size:25px;font-weight:700;letter-spacing:.2px;margin:0 0 3px}
+  h1 .accent{color:var(--gold)}
+  .sub{color:var(--muted);font-size:14.5px;margin:0 0 12px}
+  .card{
+    background:linear-gradient(180deg,rgba(20,33,63,.65),rgba(10,15,30,.65));
+    border:1px solid var(--line); border-radius:18px; padding:8px 10px 2px;
+    box-shadow:0 30px 80px -40px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.03);
+  }
+  svg{width:100%;height:auto;display:block}
+
+  /* controls */
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 2px 0}
+  .steps{display:flex;flex-wrap:wrap;gap:6px}
+  .step{border:1px solid var(--line);background:rgba(255,255,255,.03);color:var(--muted);border-radius:999px;
+    padding:6px 12px;font-size:13px;cursor:pointer;font-weight:600;transition:all .25s}
+  .step .n{display:inline-block;width:18px;height:18px;border-radius:50%;background:rgba(255,255,255,.08);
+    text-align:center;line-height:18px;font-size:11px;margin-right:6px;color:var(--ink)}
+  .step.on{color:#0a0f1e;background:var(--gold);border-color:var(--gold)}
+  .step.on .n{background:rgba(0,0,0,.18);color:#0a0f1e}
+  .step.done{border-color:rgba(251,191,36,.45);color:var(--ink)}
+  .spacer{flex:1}
+  .btn{border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);border-radius:10px;
+    padding:6px 11px;font-size:13px;cursor:pointer;font-weight:600}
+  .btn.on{background:rgba(34,211,238,.16);border-color:rgba(34,211,238,.5);color:#bff3fb}
+  .caption{margin:12px 2px 0;font-size:16px;line-height:1.5;color:var(--ink);min-height:4.6em}
+  .caption b{color:var(--gold)}
+  .caption .tag{display:inline-block;font-size:11.5px;font-weight:700;letter-spacing:.6px;color:#0a0f1e;background:var(--gold);
+    border-radius:6px;padding:1px 8px;margin-right:10px;vertical-align:2px}
+
+  .legend{display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin:12px 2px 2px;color:var(--muted);font-size:13px}
+  .legend b{color:var(--ink);font-weight:600}
+  .chip{display:inline-flex;align-items:center;gap:7px}
+  .sw{width:11px;height:11px;border-radius:50%;box-shadow:0 0 9px currentColor;background:currentColor}
+  .key{margin-top:9px;color:var(--muted);font-size:14px}
+  .key b{color:var(--gold);font-weight:700}
+
+  /* SVG text + shapes */
+  text{font-family:inherit;fill:var(--ink)}
+  .nt{font-weight:700;font-size:14.5px}
+  .ns{font-size:11px;fill:var(--muted)}
+  .wl{font-size:11px;fill:var(--muted);font-weight:600}
+  .band{font-size:11px;font-weight:700;letter-spacing:.8px;fill:var(--muted)}
+  .badge{font-size:11.5px;font-weight:700}
+  .node{stroke-width:1.5}
+  .n-gold{fill:#161a2c;stroke:rgba(251,191,36,.6)}
+  .n-blue{fill:#0f1c39;stroke:rgba(96,165,250,.7)}
+  .n-cyan{fill:#0e1e34;stroke:rgba(34,211,238,.6)}
+  .n-std{fill:#131b2e;stroke:rgba(203,213,225,.45)}
+  .n-rose{fill:#1c1428;stroke:rgba(251,113,133,.6)}
+  .n-violet{fill:#141d36;stroke:rgba(167,139,250,.6)}
+  .n-green{fill:#0e2030;stroke:rgba(52,211,153,.6)}
+  .chipr{stroke-width:1.2}
+  .c-std{fill:rgba(203,213,225,.07);stroke:rgba(203,213,225,.45)}
+  .zone{fill:rgba(96,165,250,.035);stroke:rgba(96,165,250,.34);stroke-dasharray:5 6}
+  .zone-gold{fill:rgba(251,191,36,.04);stroke:rgba(251,191,36,.55);stroke-dasharray:5 6}
+  .wire{fill:none;stroke-width:2}
+  .w-gold{stroke:rgba(251,191,36,.4)}
+  .w-blue{stroke:rgba(96,165,250,.42)}
+  .w-cyan{stroke:rgba(34,211,238,.4)}
+  .w-std{stroke:rgba(203,213,225,.34)}
+  .w-violet{stroke:rgba(167,139,250,.5)}
+  .w-green{stroke:rgba(52,211,153,.45);stroke-dasharray:3 6}
+  .w-rose{stroke:rgba(251,113,133,.5);stroke-dasharray:3 5}
+
+  /* layers */
+  .L{opacity:0;transition:opacity .7s ease}
+  .L.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>From one merge to a working agent <span class="accent">inside its harness</span></h1>
+  <p class="sub">A developer asks for an agent. One person approves. The platform does every other step.</p>
+
+  <div class="card">
+  <svg viewBox="0 0 1400 700" role="img" aria-label="Animated flow from a form in Developer Hub through one approved pull request, a placement on the hub cluster and a pull by the second cluster, to an agent that runs in a sandbox and proves that it answers">
+    <defs>
+      <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="3.2" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="6" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+      <marker id="aGold" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(251,191,36,.8)"/></marker>
+      <marker id="aBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(96,165,250,.85)"/></marker>
+      <marker id="aCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(34,211,238,.85)"/></marker>
+      <marker id="aStd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(203,213,225,.75)"/></marker>
+      <marker id="aGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(52,211,153,.9)"/></marker>
+      <marker id="aViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="rgba(167,139,250,.9)"/></marker>
+    </defs>
+
+    <!-- the two clusters are there from the start, so the viewer knows the ground before anything moves -->
+    <rect class="zone" x="330" y="40" width="470" height="540" rx="16"/>
+    <text class="band" x="346" y="62" style="fill:#8fb3f6">HUB CLUSTER · OpenShift 4.22</text>
+    <rect class="zone" x="850" y="40" width="530" height="540" rx="16"/>
+    <text class="band" x="866" y="62" style="fill:#8fb3f6">SECOND CLUSTER · OpenShift 5</text>
+    <text class="band" x="30" y="46">WHERE PEOPLE WORK</text>
+
+    <!-- ============ STEP 1: the form ============ -->
+    <g id="L1" class="L">
+      <path id="wAB" class="wire w-gold" d="M 155,126 L 155,174" marker-end="url(#aGold)"/>
+      <path id="wBC" class="wire w-gold" d="M 155,260 L 155,318" marker-end="url(#aGold)"/>
+      <g filter="url(#soft)"><rect class="node n-gold" x="30" y="64" width="250" height="62" rx="13"/></g>
+      <text class="nt" x="155" y="90" text-anchor="middle">A developer</text>
+      <text class="ns" x="155" y="109" text-anchor="middle">asks for an agent</text>
+      <g filter="url(#soft)"><rect class="node n-cyan" x="30" y="176" width="250" height="84" rx="13"/></g>
+      <text class="nt" x="155" y="203" text-anchor="middle">Developer Hub</text>
+      <text class="ns" x="155" y="222" text-anchor="middle">a form asks for a name and a purpose</text>
+      <text class="ns" x="155" y="239" text-anchor="middle">and writes two files</text>
+      <g filter="url(#soft)"><rect class="node n-gold" x="30" y="320" width="250" height="92" rx="13"/></g>
+      <text class="nt" x="155" y="347" text-anchor="middle">Pull request</text>
+      <text class="ns" x="155" y="366" text-anchor="middle">Hire agent pilot · two files</text>
+      <text class="badge L" id="approve" x="155" y="392" text-anchor="middle" style="fill:var(--gold)">one person approves</text>
+      <g fill="var(--gold)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="1.6s" begin="0s" repeatCount="indefinite"><mpath href="#wAB"/></animateMotion></circle>
+        <circle r="5"><animateMotion dur="1.6s" begin="-0.8s" repeatCount="indefinite"><mpath href="#wBC"/></animateMotion></circle>
+      </g>
+    </g>
+
+    <!-- ============ STEP 2: the merge ============ -->
+    <g id="L2" class="L">
+      <path id="wMerge" class="wire w-gold" d="M 155,412 L 155,641 L 328,641" marker-end="url(#aGold)"/>
+      <text class="wl" x="167" y="520" style="fill:var(--gold)">merge</text>
+      <path id="wEGit" class="wire w-blue" d="M 645,550 L 645,618" marker-end="url(#aBlue)"/>
+      <text class="wl" x="655" y="588">reads file 1</text>
+      <g filter="url(#soft)"><rect class="node n-std" x="330" y="606" width="1050" height="70" rx="13"/></g>
+      <text class="nt" x="352" y="637">Git</text>
+      <text class="ns" x="352" y="656">branch main</text>
+      <rect class="chipr c-std" x="520" y="620" width="250" height="42" rx="10"/>
+      <text class="ns" x="645" y="646" text-anchor="middle" style="fill:var(--ink)">File 1 · where the agent goes</text>
+      <rect class="chipr c-std" x="875" y="620" width="240" height="42" rx="10"/>
+      <text class="ns" x="995" y="646" text-anchor="middle" style="fill:var(--ink)">File 2 · what runs there</text>
+      <g filter="url(#soft)"><rect class="node n-blue" x="360" y="470" width="410" height="80" rx="13"/></g>
+      <text class="nt" x="565" y="498" text-anchor="middle">OpenShift GitOps</text>
+      <text class="ns" x="565" y="518" text-anchor="middle">hears that the branch moved, reads file 1 and applies it</text>
+      <g fill="var(--gold)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="3.2s" begin="0s" repeatCount="indefinite"><mpath href="#wMerge"/></animateMotion></circle>
+        <circle r="5"><animateMotion dur="3.2s" begin="-1.6s" repeatCount="indefinite"><mpath href="#wMerge"/></animateMotion></circle>
+      </g>
+      <g fill="var(--blue)" filter="url(#glow)">
+        <circle r="4.5"><animateMotion dur="1.8s" begin="0s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wEGit"/></animateMotion></circle>
+      </g>
+    </g>
+
+    <!-- ============ STEP 3: the placement ============ -->
+    <g id="L3" class="L">
+      <path id="wEF" class="wire w-blue" d="M 565,470 L 565,412" marker-end="url(#aBlue)"/>
+      <path id="wFG" class="wire w-cyan" d="M 565,318 L 565,260" marker-end="url(#aCyan)"/>
+      <g filter="url(#soft)"><rect class="node n-blue" x="360" y="318" width="410" height="92" rx="13"/></g>
+      <text class="nt" x="565" y="345" text-anchor="middle">ApplicationSet and Placement</text>
+      <text class="ns" x="565" y="365" text-anchor="middle">the placement picks every cluster with this label</text>
+      <text class="badge" x="565" y="387" text-anchor="middle" style="fill:var(--gold)">agent-sandbox=openshell</text>
+      <g filter="url(#soft)"><rect class="node n-cyan" x="360" y="182" width="410" height="76" rx="13"/></g>
+      <text class="nt" x="565" y="210" text-anchor="middle">Advanced Cluster Management</text>
+      <text class="ns" x="565" y="230" text-anchor="middle">wraps the Application in a ManifestWork</text>
+      <g fill="var(--blue)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="1.6s" begin="0s" repeatCount="indefinite"><mpath href="#wEF"/></animateMotion></circle>
+      </g>
+      <g fill="var(--cyan)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="1.6s" begin="-0.8s" repeatCount="indefinite"><mpath href="#wFG"/></animateMotion></circle>
+      </g>
+    </g>
+
+    <!-- ============ STEP 4: the pull ============ -->
+    <g id="L4" class="L">
+      <!-- a pull starts at the one who asks: the dot leaves the second cluster, reaches the hub and comes back -->
+      <path id="wPull" class="wire w-cyan" d="M 875,236 L 772,236" marker-end="url(#aCyan)"/>
+      <text class="wl" x="825" y="254" text-anchor="middle" style="fill:var(--cyan)">fetches</text>
+      <path id="wIJ" class="wire w-cyan" d="M 887,258 L 887,468" marker-end="url(#aCyan)"/>
+      <path id="wJGit" class="wire w-blue" d="M 995,550 L 995,618" marker-end="url(#aBlue)"/>
+      <text class="wl" x="1005" y="588">reads file 2</text>
+      <g filter="url(#soft)"><rect class="node n-cyan" x="875" y="182" width="190" height="76" rx="13"/></g>
+      <text class="nt" x="970" y="209" text-anchor="middle">klusterlet</text>
+      <text class="ns" x="970" y="228" text-anchor="middle">this cluster's link to</text>
+      <text class="ns" x="970" y="243" text-anchor="middle">Advanced Cluster Management</text>
+      <g filter="url(#soft)"><rect class="node n-blue" x="875" y="470" width="240" height="80" rx="13"/></g>
+      <text class="nt" x="995" y="497" text-anchor="middle">OpenShift GitOps</text>
+      <text class="ns" x="995" y="516" text-anchor="middle">this cluster's own, kept by an operator</text>
+      <text class="ns" x="995" y="532" text-anchor="middle">reads file 2 and applies it</text>
+      <g fill="var(--cyan)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="2.2s" begin="0s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wPull"/></animateMotion></circle>
+        <circle r="5"><animateMotion dur="2.4s" begin="-1.1s" repeatCount="indefinite"><mpath href="#wIJ"/></animateMotion></circle>
+      </g>
+      <g fill="var(--blue)" filter="url(#glow)">
+        <circle r="4.5"><animateMotion dur="1.8s" begin="-0.6s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wJGit"/></animateMotion></circle>
+      </g>
+    </g>
+
+    <!-- ============ STEP 5: the sandbox ============ -->
+    <g id="L5" class="L">
+      <path id="wJK" class="wire w-blue" d="M 1115,510 L 1148,510" marker-end="url(#aBlue)"/>
+      <path id="wKL" class="wire w-std" d="M 1240,470 L 1240,410" marker-end="url(#aStd)"/>
+      <path id="wLM" class="wire w-std" d="M 1240,332 L 1240,200" marker-end="url(#aStd)"/>
+      <path id="wModel" class="wire w-violet" d="M 1135,198 L 1135,338 L 1067,338" marker-end="url(#aViolet)"/>
+      <path id="wNo" class="wire w-rose" d="M 1113,150 L 1097,150"/>
+      <path class="wire w-rose" d="M 1093,150 L 1067,150"/>
+      <rect class="zone-gold" x="1095" y="76" width="265" height="212" rx="14"/>
+      <text class="band" x="1109" y="96" style="fill:var(--gold)">SANDBOX</text>
+      <text class="ns" x="1109" y="112">starts with no network access</text>
+      <g filter="url(#soft)"><rect class="node n-gold" x="1113" y="124" width="229" height="74" rx="13"/></g>
+      <text class="nt" x="1227" y="152" text-anchor="middle">Agent pilot</text>
+      <text class="ns" x="1227" y="171" text-anchor="middle">OpenClaw · web and browser tools off</text>
+      <g filter="url(#soft)"><rect class="node n-std" x="1160" y="332" width="195" height="76" rx="13"/></g>
+      <text class="nt" x="1257" y="360" text-anchor="middle">OpenShell</text>
+      <text class="ns" x="1257" y="379" text-anchor="middle">creates the sandbox</text>
+      <text class="ns" x="1257" y="394" text-anchor="middle">and enforces its rules</text>
+      <g filter="url(#soft)"><rect class="node n-std" x="1150" y="470" width="205" height="80" rx="13"/></g>
+      <text class="nt" x="1252" y="497" text-anchor="middle">Job</text>
+      <text class="ns" x="1252" y="516" text-anchor="middle">agent-request-pilot</text>
+      <text class="ns" x="1252" y="532" text-anchor="middle">asks for the sandbox</text>
+      <g filter="url(#soft)"><rect class="node n-violet" x="905" y="300" width="160" height="76" rx="13"/></g>
+      <text class="nt" x="985" y="328" text-anchor="middle">Model</text>
+      <text class="ns" x="985" y="347" text-anchor="middle">served by OpenShift AI</text>
+      <text class="ns" x="985" y="362" text-anchor="middle">on this cluster</text>
+      <text class="wl" x="1143" y="313" style="fill:var(--violet)">the one rule</text>
+      <g filter="url(#soft)"><rect class="node n-rose" x="905" y="112" width="160" height="58" rx="13"/></g>
+      <text class="nt" x="985" y="137" text-anchor="middle">Everything else</text>
+      <text class="ns" x="985" y="155" text-anchor="middle">refused and logged</text>
+      <circle cx="1095" cy="150" r="9" fill="#1c1428" stroke="var(--rose)" stroke-width="1.6"/>
+      <path d="M 1091,146 L 1099,154 M 1099,146 L 1091,154" stroke="var(--rose)" stroke-width="1.8" fill="none"/>
+      <g fill="var(--blue)" filter="url(#glow)">
+        <circle r="4.5"><animateMotion dur="1.2s" begin="0s" repeatCount="indefinite"><mpath href="#wJK"/></animateMotion></circle>
+      </g>
+      <g fill="var(--std)" filter="url(#glow)">
+        <circle r="4.5"><animateMotion dur="1.6s" begin="-0.4s" repeatCount="indefinite"><mpath href="#wKL"/></animateMotion></circle>
+        <circle r="4.5"><animateMotion dur="1.8s" begin="-1.0s" repeatCount="indefinite"><mpath href="#wLM"/></animateMotion></circle>
+      </g>
+      <g fill="var(--violet)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="2.6s" begin="0s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wModel"/></animateMotion></circle>
+      </g>
+      <g fill="var(--rose)" filter="url(#glow)">
+        <circle r="4"><animateMotion dur="1.4s" begin="-0.3s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wNo"/></animateMotion></circle>
+      </g>
+    </g>
+
+    <!-- ============ STEP 6: the proof ============ -->
+    <g id="L6" class="L">
+      <path id="wQ1" class="wire w-gold" d="M 1290,470 L 1290,410"/>
+      <path id="wQ2" class="wire w-gold" d="M 1290,332 L 1290,200"/>
+      <text class="wl" x="1298" y="446" style="fill:var(--gold)">one</text>
+      <text class="wl" x="1298" y="459" style="fill:var(--gold)">question</text>
+      <path id="wStatus" class="wire w-green" d="M 875,198 L 826,198 L 826,105 L 772,105" marker-end="url(#aGreen)"/>
+      <text class="wl" x="834" y="150" style="fill:var(--green)">status</text>
+      <g filter="url(#soft)"><rect class="node n-green" x="360" y="76" width="410" height="58" rx="13"/></g>
+      <text class="nt" x="565" y="100" text-anchor="middle">Status on the hub</text>
+      <text class="badge" x="565" y="120" text-anchor="middle" style="fill:var(--green)">Synced · Healthy</text>
+      <text class="badge" x="565" y="162" text-anchor="middle" style="fill:var(--gold)">2 minutes 15 seconds from the merge to an agent that answers</text>
+      <g fill="var(--gold)" filter="url(#glow)">
+        <circle r="4.5"><animateMotion dur="2s" begin="0s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wQ1"/></animateMotion></circle>
+        <circle r="4.5"><animateMotion dur="2s" begin="-0.5s" repeatCount="indefinite" keyPoints="0;1;0" keyTimes="0;.5;1" calcMode="linear"><mpath href="#wQ2"/></animateMotion></circle>
+      </g>
+      <g fill="var(--green)" filter="url(#glow)">
+        <circle r="5"><animateMotion dur="2.8s" begin="0s" repeatCount="indefinite"><mpath href="#wStatus"/></animateMotion></circle>
+        <circle r="5"><animateMotion dur="2.8s" begin="-1.4s" repeatCount="indefinite"><mpath href="#wStatus"/></animateMotion></circle>
+      </g>
+    </g>
+  </svg>
+  </div>
+
+  <div class="bar">
+    <div class="steps" id="steps"></div>
+    <span class="spacer"></span>
+    <button class="btn" id="prev" title="Left arrow">‹ Back</button>
+    <button class="btn" id="next" title="Right arrow or space">Next ›</button>
+    <button class="btn" id="all" title="End">Show all</button>
+    <button class="btn" id="auto" title="A">Auto-play</button>
+  </div>
+  <p class="caption" id="caption"></p>
+
+  <div class="legend">
+    <span class="chip"><span class="sw" style="color:var(--gold)"></span><b>People and their agent</b></span>
+    <span class="chip"><span class="sw" style="color:var(--blue)"></span><b>Red Hat OpenShift GitOps</b></span>
+    <span class="chip"><span class="sw" style="color:var(--cyan)"></span><b>Red Hat Advanced Cluster Management and Developer Hub</b></span>
+    <span class="chip"><span class="sw" style="color:var(--violet)"></span><b>Red Hat OpenShift AI</b></span>
+    <span class="chip"><span class="sw" style="color:var(--green)"></span><b>Reported back</b></span>
+    <span class="chip"><span class="sw" style="color:var(--rose)"></span><b>Refused</b></span>
+  </div>
+  <p class="key"><b>The harness sits outside the agent.</b> The form, the approval, the placement, the sandbox and the proof are files in Git and controllers on the platform. The agent can change none of them.</p>
+</div>
+
+<script>
+(function(){
+  try{ if(matchMedia('(prefers-reduced-motion: reduce)').matches){ document.querySelector('svg').pauseAnimations(); } }catch(e){}
+  // One step for each stage of the flow. "tag" names the idea of the talk that the stage shows.
+  const steps = [
+    { name:"The form", tag:"PLATFORM ENGINEERING",
+      t:"<b>The request is a form.</b> A developer gives the agent a name and says what the agent is for. Developer Hub writes two files and opens a pull request. Nobody types YAML. Nobody files a ticket." },
+    { name:"The merge", tag:"CI ENDS WITH A COMMIT",
+      t:"<b>One person approves the pull request.</b> No later step needs a person. The two files land on the main branch. OpenShift GitOps on the hub hears that the branch moved, reads file 1 and applies it. No pipeline logs in to a cluster." },
+    { name:"The placement", tag:"DECLARED STATE",
+      t:"<b>File 1 says where the agent goes.</b> File 1 names a placement. The placement picks every cluster that carries the label agent-sandbox=openshell. Controllers do the rest. One controller writes an Application for each cluster. Advanced Cluster Management wraps that Application in a ManifestWork." },
+    { name:"The pull", tag:"OPERATORS AND PULL",
+      t:"<b>The second cluster fetches its own work.</b> The klusterlet connects out to the hub and collects the ManifestWork. An operator installed OpenShift GitOps on this cluster and keeps it current. That OpenShift GitOps reads file 2 from Git and applies it. Argo CD on the hub holds no login for this cluster." },
+    { name:"The sandbox", tag:"GUARDRAILS",
+      t:"<b>File 2 asks for one agent in a sandbox.</b> A job asks OpenShell to create the sandbox. The sandbox starts with no network access. One added rule lets the agent call the model on this cluster. Every other connection is refused and logged." },
+    { name:"The proof", tag:"THE HARNESS",
+      t:"<b>The request only succeeds when the agent answers.</b> The job asks the agent one question and waits for the reply. Sync and health then travel back to the hub. From the merge to an agent that answers took 2 minutes 15 seconds." }
+  ];
+  const N = steps.length;
+  const hash = new URLSearchParams(location.hash.replace(/^#/,''));
+  let cur = Math.min(N, Math.max(1, parseInt(hash.get('step')||'1',10))) - 1;
+  let auto = hash.get('auto') === '1';
+  const DWELL = 8000;
+  let timer = null;
+
+  const stepsEl = document.getElementById('steps');
+  steps.forEach((s,i)=>{
+    const b=document.createElement('button'); b.className='step';
+    b.innerHTML='<span class="n">'+(i+1)+'</span>'+s.name; b.onclick=()=>{go(i); stopAuto();};
+    stepsEl.appendChild(b);
+  });
+  const cap = document.getElementById('caption');
+
+  function render(){
+    for(let i=0;i<N;i++){
+      document.getElementById('L'+(i+1)).classList.toggle('on', i<=cur);
+      const b=stepsEl.children[i]; b.classList.toggle('on', i===cur); b.classList.toggle('done', i<cur);
+    }
+    document.getElementById('approve').classList.toggle('on', cur>=1);
+    cap.innerHTML = '<span class="tag">'+steps[cur].tag+'</span>' + steps[cur].t;
+    document.getElementById('auto').classList.toggle('on', auto);
+  }
+  function go(i){ cur=Math.min(N-1, Math.max(0, i)); render(); }
+  function tick(){ cur = (cur+1) % N; render(); }
+  function startAuto(){ auto=true; clearInterval(timer); timer=setInterval(tick, DWELL); render(); }
+  function stopAuto(){ auto=false; clearInterval(timer); timer=null; render(); }
+
+  document.getElementById('prev').onclick=()=>{go(cur-1); stopAuto();};
+  document.getElementById('next').onclick=()=>{go(cur+1); stopAuto();};
+  document.getElementById('all').onclick=()=>{go(N-1); stopAuto();};
+  document.getElementById('auto').onclick=()=>{ auto?stopAuto():startAuto(); };
+  document.addEventListener('keydown', e=>{
+    if(e.key==='ArrowRight'||e.key===' '||e.key==='Enter'){ e.preventDefault(); go(cur+1); stopAuto(); }
+    else if(e.key==='ArrowLeft'){ go(cur-1); stopAuto(); }
+    else if(e.key==='End'){ go(N-1); stopAuto(); }
+    else if(e.key==='Home'||e.key==='r'||e.key==='R'){ go(0); stopAuto(); }
+    else if(e.key==='a'||e.key==='A'){ auto?stopAuto():startAuto(); }
+  });
+
+  render();
+  if(auto) startAuto();
+})();
+</script>
+</body>
+</html>
